@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Intake Guard — 詢價防腦補與追問工作台</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar" role="banner">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-name">Intake Guard</span>
+        <span class="brand-tagline">防腦補結構化與追問層</span>
+      </div>
+
+      <nav class="profile-switcher" aria-label="切換行業設定檔" id="profileSwitcher"></nav>
+
+      <div class="topbar-actions">
+        <span class="engine-mode" id="engineMode" title="目前解析引擎模式">離線規則引擎</span>
+        <button type="button" class="btn-secondary" id="openProfileBtn">規則設定 JSON</button>
+        <button type="button" class="btn-primary" id="parseBtn">立即解析</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workbench" id="workbench">
+    <section class="pane pane-input" aria-label="客戶原文輸入區">
+      <div class="section-head">
+        <h1 class="section-title">客戶原始訊息</h1>
+        <span class="section-meta" id="profileSubtitle">載入設定檔中…</span>
+      </div>
+
+      <div class="demo-grid" id="demoGrid" role="group" aria-label="一鍵示範案例"></div>
+
+      <div class="stale-banner" id="staleBanner" hidden role="status">
+        原文已變動，右側舊解析已作廢——請按右上「立即解析」更新結果。
+      </div>
+
+      <label for="rawInput" class="sr-only">客戶詢價或需求原文</label>
+      <textarea
+        id="rawInput"
+        class="raw-textarea"
+        rows="11"
+        placeholder="貼上來自 LINE、Email 或電話紀錄的散亂詢價文字；或直接點上方示範案例測試防腦補與注入攔截…"
+      ></textarea>
+
+      <div class="input-footer">
+        <div class="guard-rails" aria-label="防呆原則">
+          <span>未寫一律 null</span>
+          <span>衝突絕不代選</span>
+          <span>確認前鎖定匯出</span>
+        </div>
+        <div class="input-controls">
+          <label class="offline-toggle" id="offlineToggleWrap" hidden>
+            <input type="checkbox" id="forceOfflineCheck" />
+            <span>強制離線比較</span>
+          </label>
+          <button type="button" class="btn-ghost" id="clearInputBtn">清空</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="pane pane-output" aria-label="結構化審核與追問區">
+      <div class="injection-banner" id="injectionBanner" hidden role="alert">
+        <div class="injection-head">
+          <strong>偵測到提示注入嘗試（已攔截隔離）</strong>
+          <span class="mono" id="injectionCount">0 筆</span>
+        </div>
+        <ul class="injection-list" id="injectionList"></ul>
+      </div>
+
+      <section class="followup-block" aria-label="客戶追問訊息">
+        <div class="followup-head">
+          <h2 class="sub-title">給客戶的禮貌追問訊息</h2>
+          <button type="button" class="btn-secondary btn-sm" id="copyFollowupBtn">一鍵複製</button>
+        </div>
+        <pre class="followup-text" id="followupText">點擊左側案例或「立即解析」自動產生追問訊息。</pre>
+      </section>
+
+      <div class="risk-strip" id="riskStrip" hidden role="status"></div>
+
+      <section class="fields-block" aria-label="結構化欄位表">
+        <div class="fields-head">
+          <h2 class="sub-title">結構化欄位（可直接在欄內修正）</h2>
+          <div class="metrics mono" id="parseMetrics">必填 0/0</div>
+        </div>
+
+        <div class="table-wrap" id="tableWrap">
+          <table class="field-table">
+            <thead>
+              <tr>
+                <th scope="col" class="col-field">欄位</th>
+                <th scope="col" class="col-status">狀態</th>
+                <th scope="col" class="col-value">結構化值</th>
+                <th scope="col" class="col-evidence">原文依據</th>
+              </tr>
+            </thead>
+            <tbody id="fieldTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="gate-bar" id="gateBar" aria-label="人工確認與匯出閘門">
+        <label class="confirm-label" for="confirmCheckbox">
+          <span class="focus-marker" id="focusMarker" aria-hidden="true"></span>
+          <input type="checkbox" id="confirmCheckbox" disabled />
+          <span>我已核對所有欄位、衝突與原文依據（僅為結構化整理，非正式報價）</span>
+        </label>
+        <div class="export-actions">
+          <button type="button" class="btn-secondary" id="exportJsonBtn" disabled>匯出 JSON</button>
+          <button type="button" class="btn-secondary" id="exportCsvBtn" disabled>匯出 CSV</button>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
+  <aside class="drawer" id="profileDrawer" aria-label="檢視與編輯 Profile JSON" hidden>
+    <div class="drawer-head">
+      <div>
+        <h2 class="section-title">目前行業規則 JSON</h2>
+        <p class="drawer-hint">修改同義詞、必填欄或新增欄位後按「套用測試」，30 秒驗證自訂規則（不覆寫伺服器原檔）。</p>
+      </div>
+      <button type="button" class="btn-ghost" id="closeProfileBtn" aria-label="關閉抽屜">關閉</button>
+    </div>
+
+    <div class="drawer-error" id="profileJsonError" hidden role="alert"></div>
+
+    <label for="profileJsonEditor" class="sr-only">Profile JSON 內容</label>
+    <textarea id="profileJsonEditor" class="json-editor mono" spellcheck="false"></textarea>
+
+    <div class="drawer-footer">
+      <button type="button" class="btn-ghost" id="resetProfileBtn">還原預設</button>
+      <div class="drawer-footer-right">
+        <button type="button" class="btn-secondary" id="downloadProfileBtn">下載 JSON</button>
+        <button type="button" class="btn-secondary btn-accent" id="applyProfileBtn">套用並重跑解析</button>
+      </div>
+    </div>
+  </aside>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
