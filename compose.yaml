@@ -1,0 +1,31 @@
+# Intake Guard + n8n 本地示範編排（預設離線規則模式，無需任何付費 API Key）
+# 啟動方式：docker compose up -d
+# 瀏覽器：Intake Guard http://localhost:8000 ｜ n8n http://localhost:5678
+services:
+  intake-guard:
+    build: .
+    container_name: intake-guard-api
+    ports:
+      - "8000:8000"
+    environment:
+      - INTAKE_GUARD_FORCE_OFFLINE=${INTAKE_GUARD_FORCE_OFFLINE:-1}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENAI_BASE_URL=${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o-mini}
+    restart: unless-stopped
+
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: intake-guard-n8n
+    ports:
+      - "5678:5678"
+    environment:
+      - GENERIC_TIMEZONE=Asia/Taipei
+      - TZ=Asia/Taipei
+      - N8N_SECURE_COOKIE=false
+      - INTAKE_GUARD_URL=http://intake-guard:8000
+    volumes:
+      - ./n8n/workflows:/home/node/workflows:ro
+    depends_on:
+      - intake-guard
+    restart: unless-stopped

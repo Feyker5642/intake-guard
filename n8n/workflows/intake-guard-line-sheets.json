@@ -1,0 +1,207 @@
+{
+  "name": "Intake Guard — LINE / Webhook 詢價防腦補與人工審核分流",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "intake-line",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "a1000001-0001-4000-8000-000000000001",
+      "name": "Webhook 收件（LINE / 表單）",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 320],
+      "webhookId": "intake-guard-line-demo"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nreturn [{\n  json: {\n    channel: body.channel || 'LINE',\n    sender_name: body.sender_name || '未具名詢價客戶',\n    profile_id: body.profile_id || 'packaging',\n    text: String(body.text || '').trim(),\n    received_at: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "a1000001-0001-4000-8000-000000000002",
+      "name": "正規化來件欄位",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.INTAKE_GUARD_URL || 'http://intake-guard:8000' }}/api/parse",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ profile_id: $json.profile_id, text: $json.text, force_offline: false }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "a1000001-0001-4000-8000-000000000003",
+      "name": "呼叫 Intake Guard 解析",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 320],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const src = $('正規化來件欄位').first().json;\nconst err = $input.first().json;\nreturn [{\n  json: {\n    status: 'FALLBACK_MANUAL_REVIEW',\n    channel: src.channel,\n    sender_name: src.sender_name,\n    received_at: src.received_at,\n    raw_request: src.text,\n    reason: 'Intake Guard API 暫時無法連線或逾時，已保留原文並轉人工處理（絕不靜默丟單，亦不自動回覆客戶）',\n    error_detail: err.message || 'HTTP_ERROR',\n    staff_alert_text: `【⚠️ 詢價管線降級告警】\\n來源：${src.channel} / ${src.sender_name}\\n原因：解析服務異常，請業務直接開啟原文人工建檔。\\n原文摘錄：${src.text.slice(0, 120)}`\n  }\n}];"
+      },
+      "id": "a1000001-0001-4000-8000-000000000004",
+      "name": "降級防丟單告警（API 失敗分支）",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [940, 520]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-missing",
+              "leftValue": "={{ $json.system.missing_fields.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "cond-conflicts",
+              "leftValue": "={{ $json.system.conflicts.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "cond-injections",
+              "leftValue": "={{ $json.system.injection_alerts.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1000001-0001-4000-8000-000000000005",
+      "name": "檢查是否齊全且零衝突／零注入",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [940, 220]
+    },
+    {
+      "parameters": {
+        "jsCode": "const src = $('正規化來件欄位').first().json;\nconst parsed = $input.first().json;\nreturn [{\n  json: {\n    queue_status: 'PENDING_HUMAN_CONFIRM',\n    channel: src.channel,\n    sender_name: src.sender_name,\n    received_at: src.received_at,\n    profile_id: parsed.profile_id,\n    completeness: parsed.system.data_completeness,\n    fields_json: JSON.stringify(parsed.fields),\n    staff_notice: `【✅ 詢價欄位齊全・待人工確認】\\n客戶：${src.sender_name}（${src.channel}）\\n完整度：${parsed.system.data_completeness}\\n提醒：系統不會自動報價，請於 Intake Guard 核對原文依據後再匯出報價單。`\n  }\n}];"
+      },
+      "id": "a1000001-0001-4000-8000-000000000006",
+      "name": "組裝待審核寫表列（Google Sheets / 內部通知）",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1220, 120]
+    },
+    {
+      "parameters": {
+        "jsCode": "const src = $('正規化來件欄位').first().json;\nconst parsed = $input.first().json;\nconst hasInj = (parsed.system.injection_alerts || []).length > 0;\nreturn [{\n  json: {\n    queue_status: hasInj ? 'BLOCKED_INJECTION_REVIEW' : 'NEED_FOLLOWUP',\n    channel: src.channel,\n    sender_name: src.sender_name,\n    received_at: src.received_at,\n    profile_id: parsed.profile_id,\n    completeness: parsed.system.data_completeness,\n    missing_fields: (parsed.system.missing_fields || []).join('、'),\n    conflicts_count: (parsed.system.conflicts || []).length,\n    injection_count: (parsed.system.injection_alerts || []).length,\n    followup_draft: parsed.followup_message,\n    staff_notice: `【${hasInj ? '🛑 偵測疑似注入指令' : '📋 需補件追問'}】\\n客戶：${src.sender_name}（${src.channel}）\\n完整度：${parsed.system.data_completeness}\\n建議追問草稿（請人工確認後再貼回客戶）：\\n${parsed.followup_message}`\n  }\n}];"
+      },
+      "id": "a1000001-0001-4000-8000-000000000007",
+      "name": "組裝追問草稿與內部提醒（絕不自動回客戶）",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1220, 320]
+    }
+  ],
+  "connections": {
+    "Webhook 收件（LINE / 表單）": {
+      "main": [
+        [
+          {
+            "node": "正規化來件欄位",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "正規化來件欄位": {
+      "main": [
+        [
+          {
+            "node": "呼叫 Intake Guard 解析",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "呼叫 Intake Guard 解析": {
+      "main": [
+        [
+          {
+            "node": "檢查是否齊全且零衝突／零注入",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "降級防丟單告警（API 失敗分支）",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "檢查是否齊全且零衝突／零注入": {
+      "main": [
+        [
+          {
+            "node": "組裝待審核寫表列（Google Sheets / 內部通知）",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "組裝追問草稿與內部提醒（絕不自動回客戶）",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {
+    "Webhook 收件（LINE / 表單）": [
+      {
+        "json": {
+          "body": {
+            "channel": "LINE OA",
+            "sender_name": "範例客戶（虛構）",
+            "profile_id": "packaging",
+            "text": "哈囉～我們想做 3,000 個保養品彩盒，產品本身是 5×5×12 公分，外盒想做消光霧膜跟局部 UV，已經有 AI 設計檔，請在 2026 年 9 月 30 日前交貨，紙材還不確定！"
+          }
+        }
+      }
+    ]
+  },
+  "versionId": "00000000-0000-4000-8000-000000000001",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
