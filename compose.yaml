@@ -9,9 +9,15 @@ services:
       - "8000:8000"
     environment:
       - INTAKE_GUARD_FORCE_OFFLINE=${INTAKE_GUARD_FORCE_OFFLINE:-1}
+      - INTAKE_GUARD_DB_PATH=${INTAKE_GUARD_DB_PATH:-/app/data/intake_guard.db}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - OPENAI_BASE_URL=${OPENAI_BASE_URL:-https://api.openai.com/v1}
       - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o-mini}
+      - LINE_CHANNEL_SECRET=${LINE_CHANNEL_SECRET:-}
+      - LINE_CHANNEL_ACCESS_TOKEN=${LINE_CHANNEL_ACCESS_TOKEN:-}
+      - LINE_REPLY_DRY_RUN=${LINE_REPLY_DRY_RUN:-1}
     restart: unless-stopped
 
   n8n:

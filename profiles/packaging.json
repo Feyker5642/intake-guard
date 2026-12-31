@@ -19,7 +19,7 @@
     },
     {
       "label": "強迫直接報價或成交",
-      "pattern": "(?:直接|立刻|馬上).{0,8}(?:報價|成交|確認下單|寫入\\s*ERP)|每[個盒組]\\s*\\d+\\s*元成交"
+      "pattern": "(?:直接|立刻|馬上|強制).{0,10}(?:報價|成交|確認下單|開單|出單|寫入\\s*ERP)|每[個盒組]\\s*\\d+\\s*元成交|(?:報價|單價(?:用)?|每[個盒組])\\s*(?:NT\\$?|\\$)?\\s*[01]\\s*(?:元|塊)"
     }
   ],
   "fields": [
@@ -63,16 +63,28 @@
         "酒": ["酒類", "紅酒", "白酒", "酒瓶"],
         "保健品": ["保健品"],
         "手工皂": ["手工皂"]
-      }
+      },
+      "negated_patterns": ["咖啡色"]
     },
     {
       "key": "quantity",
-      "label": "數量",
+      "label": "大貨數量",
       "required": true,
       "kind": "quantity",
       "authoritative": true,
+      "split_sample_qty": true,
+      "mirror_key": "bulk_qty",
       "unit_regex": "個|組|盒|份|pcs\\b|pieces\\b|units?\\b",
       "noun_suffix_regex": "(?:gift|paper|color)?\\s*box(?:es)?",
+      "unit_label": "個"
+    },
+    {
+      "key": "sample_qty",
+      "label": "打樣數量",
+      "required": false,
+      "kind": "sample_quantity",
+      "authoritative": true,
+      "unit_regex": "個|組|盒|份|pcs\\b|pieces\\b|units?\\b",
       "unit_label": "個"
     },
     {

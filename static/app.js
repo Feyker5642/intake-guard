@@ -312,7 +312,7 @@ function buildValueEditor(spec, val, res) {
   const input = document.createElement("input");
   input.id = `field_${spec.key}`;
   input.name = spec.key;
-  input.className = `inline-input${spec.kind === "quantity" || spec.kind === "number_range" || spec.kind === "date" ? " mono" : ""}`;
+  input.className = `inline-input${spec.kind === "quantity" || spec.kind === "sample_quantity" || spec.kind === "number_range" || spec.kind === "date" ? " mono" : ""}`;
   input.type = "text";
   input.setAttribute("aria-label", spec.label);
   if (Array.isArray(val)) {
@@ -350,7 +350,7 @@ async function updateScalarField(spec, rawText) {
   if (trimmed !== "") {
     if (spec.kind === "alias_multi" || spec.kind === "keywords_multi") {
       parsed = trimmed.split(/[、,，/]+/).map((s) => s.trim()).filter(Boolean);
-    } else if (spec.kind === "quantity" || spec.kind === "number_range") {
+    } else if (spec.kind === "quantity" || spec.kind === "sample_quantity" || spec.kind === "number_range") {
       const n = Number(trimmed.replace(/,/g, ""));
       parsed = Number.isFinite(n) ? Math.round(n) : trimmed;
     } else {
@@ -434,7 +434,8 @@ async function exportData(format) {
     });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({ detail: "匯出遭攔截" }));
-      throw new Error(err.detail);
+      const msg = typeof err.detail === "string" ? err.detail : (err.detail?.detail || "匯出遭攔截");
+      throw new Error(msg);
     }
     const blob = await resp.blob();
     const url = URL.createObjectURL(blob);

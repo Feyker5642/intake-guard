@@ -1,7 +1,7 @@
 [project]
 name = "intake-guard"
-version = "0.1.0"
-description = "Anti-hallucination structured intake parser and follow-up generator for messy B2B inquiries."
+version = "2.0.0"
+description = "Production-grade anti-hallucination B2B inquiry parser, SQLite confirmation state machine, and LINE Messaging API webhook."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.10"
